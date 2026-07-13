@@ -1,0 +1,71 @@
+# PenKimi Engine Configuration
+# Shannon-style YAML config for pipeline orchestration
+
+engine:
+  name: "PenKimi Engine"
+  version: "1.0.0"
+  host: "0.0.0.0"
+  port: 8643
+
+providers:
+  primary: "ollama"
+  ollama:
+    base_url: "http://localhost:11434"
+    default_model: "llama3.1:8b"
+    timeout: 120
+  hermes_gateway:
+    base_url: "http://localhost:8642"
+    timeout: 180
+
+pipeline:
+  phases:
+    - pre_recon
+    - recon
+    - vuln_analysis
+    - exploitation
+    - reporting
+  enable_exploitation: false
+  max_findings_per_phase: 50
+  concurrency:
+    vuln_agents: 3        # parallel vuln analysis agents (Strix-style)
+    exploit_attempts: 5   # max exploit attempts per session
+
+tools:
+  default_timeout: 360
+  allowed_tools:
+    - nmap
+    - gobuster
+    - ffuf
+    - nikto
+    - curl
+    - dig
+    - whois
+    - whatweb
+    - wafw00f
+    - sslscan
+    - nuclei
+    - httpx
+    - subfinder
+    - katana
+    - dalfox
+    - gospider
+    - gau
+
+autorecon:
+  steps:
+    - whois
+    - dig
+    - whatweb
+    - nmap-quick
+    - gobuster
+    - ffuf
+    - nikto
+    - sslscan
+    - wafw00f
+
+database:
+  path: "penkimi.db"
+
+logging:
+  level: "INFO"
+  format: "%(asctime)s [%(levelname)s] %(name)s: %(message)s"

@@ -1,0 +1,23 @@
+{
+  "appId": "com.pentest-triad.app",
+  "productName": "Pentest Triad",
+  "directories": {
+    "output": "dist"
+  },
+  "files": [
+    "out/**/*",
+    "skills/**/*",
+    "docker/**/*"
+  ],
+  "mac": {
+    "category": "public.app-category.utilities",
+    "target": ["dmg", "zip"]
+  },
+  "win": {
+    "target": ["nsis", "portable"]
+  },
+  "linux": {
+    "target": ["AppImage", "deb"],
+    "category": "Network"
+  }
+}

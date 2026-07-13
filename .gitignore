@@ -1,0 +1,95 @@
+# ── Dependencies ──────────────────────────────────────────
+node_modules/
+**/node_modules/
+backend/.venv/
+backend/venv/
+**/venv/
+**/env/
+engine/venv/
+docker/env/
+
+# ── Build outputs ─────────────────────────────────────────
+out/
+dist/
+build/
+.next/
+*.tsbuildinfo
+*.jsbundle
+.turbo/
+
+# ── Python ────────────────────────────────────────────────
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ── Databases ─────────────────────────────────────────────
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# ── Secrets and credentials ──────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+credentials.json
+service-account*.json
+config.json
+*.secret
+secrets/
+configs/prod/
+
+# ── OS / IDE / WSL ────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*.swn
+*.bak
+*~
+desktop.ini
+
+# ── Logs and runtime ──────────────────────────────────────
+*.log
+logs/
+*.pid
+.pnp.*
+.yarn/
+
+# ── Internal vendored 3rd-party tools (legacy) ────────────
+docker/CMSmap/
+docker/tools/
+.third_party/
+
+# ── Reports / evidence (transient) ────────────────────────
+engagements/
+evidence/
+reports/*.pdf
+findings/*.json
+
+# ── Auth tokens / test artifacts ──────────────────────────
+.tokens
+.test_artifacts/
+playwright-report/
+test-results/
+.cookies
+
+# ── WSL metadata pollution ────────────────────────────────
+*:Zone.Identifier
+*.Zone.Identifier

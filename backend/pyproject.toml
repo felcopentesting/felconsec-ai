@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "felconsec"
+version = "1.0.0"
+description = "Enterprise-grade AI Offensive Security Platform"
+requires-python = ">=3.12"
+license = { text = "Proprietary" }
+
+[tool.hatch.build]
+include = ["src/felconsec/**/*.py"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
+[tool.coverage.run]
+source = ["felconsec"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "S"]
+ignore = ["E501"]
+
+[tool.mypy]
+strict = true
+python_version = "3.13"
+warn_unused_configs = true
+disallow_untyped_defs = false
+ignore_missing_imports = true
+
+[tool.alembic]
+script_location = "database/migrations"
+sqlalchemy.url = "postgresql+asyncpg://felconsec:changeme@localhost:5432/felconsec"

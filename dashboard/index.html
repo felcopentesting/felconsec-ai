@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PenKimi — Pentest Orchestration Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { mono: ['JetBrains Mono', 'monospace'], sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        dark: { 900: '#0a0a0f', 800: '#12121a', 700: '#1a1a2e', 600: '#232340' },
+                        accent: { 400: '#00d4ff', 500: '#00b8d4', 600: '#0097a7' },
+                        danger: { 400: '#ff5252', 500: '#d32f2f' },
+                        warn: { 400: '#ffb74d', 500: '#f57c00' },
+                        success: { 400: '#69f0ae', 500: '#00c853' },
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * { scrollbar-width: thin; scrollbar-color: #232340 #12121a; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #12121a; }
+        ::-webkit-scrollbar-thumb { background: #232340; border-radius: 3px; }
+        body { font-family: 'Inter', sans-serif; background: #0a0a0f; color: #e0e0e0; }
+        .terminal { font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.5; }
+        .terminal-sm { font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.4; }
+        .glow { box-shadow: 0 0 20px rgba(0,212,255,0.08); }
+        .glow-accent { box-shadow: 0 0 15px rgba(0,212,255,0.12); }
+        .card-hover { transition: all 0.2s ease; }
+        .card-hover:hover { transform: translateY(-1px); box-shadow: 0 4px 20px rgba(0,212,255,0.12); }
+        .pulse-dot { animation: pulse 2s infinite; }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+        .spin { animation: spin 1s linear infinite; }
+        @keyframes spin { to{transform:rotate(360deg)} }
+        .fade-in { animation: fadeIn 0.25s ease-out; }
+        @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+        .scan-line { background: linear-gradient(90deg,transparent,rgba(0,212,255,0.25),transparent); animation: scanLine 2s linear infinite; }
+        @keyframes scanLine { 0%{transform:translateX(-100%)} 100%{transform:translateX(100%)} }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+        .status-idle { background: #6b7280; }
+        .status-running { background: #00d4ff; animation: pulse 1s infinite; }
+        .status-done { background: #00c853; }
+        .status-failed { background: #ff5252; }
+        .agent-card { background: #12121a; border: 1px solid #232340; border-radius: 10px; padding: 10px 12px; cursor: pointer; transition: all 0.2s; }
+        .agent-card:hover { border-color: #00d4ff33; background: #1a1a2e; }
+        .agent-card.active { border-color: #00d4ff66; background: #1a1a2e; box-shadow: 0 0 12px rgba(0,212,255,0.08); }
+        .terminal-output { background: #0a0a0f; border: 1px solid #232340; border-radius: 8px; overflow: hidden; }
+        .terminal-line { white-space: pre-wrap; word-break: break-all; padding: 0 12px; min-height: 19px; }
+        .terminal-line:hover { background: rgba(255,255,255,0.02); }
+        .exec-card { border-left: 3px solid #232340; transition: all 0.2s; }
+        .exec-card:hover { border-left-color: #00d4ff; background: #1a1a2e; }
+        .exec-card.running { border-left-color: #00d4ff; }
+        .exec-card.done { border-left-color: #00c853; }
+        .exec-card.failed { border-left-color: #ff5252; }
+        .exec-card.queued { border-left-color: #6b7280; }
+        .toggle-track { width: 36px; height: 20px; border-radius: 10px; cursor: pointer; transition: 0.2s; position: relative; }
+        .toggle-track.on { background: #00b8d4; }
+        .toggle-track.off { background: #232340; }
+        .toggle-thumb { width: 16px; height: 16px; border-radius: 50%; background: white; position: absolute; top: 2px; transition: 0.2s; }
+        .toggle-track.on .toggle-thumb { left: 18px; }
+        .toggle-track.off .toggle-thumb { left: 2px; }
+        .dropdown-arrow { transition: transform 0.2s; }
+        .dropdown-arrow.open { transform: rotate(180deg); }
+    </style>
+</head>
+<body class="dark">
+<div id="app" class="min-h-screen flex flex-col">
+
+<!-- ═══ LOGIN SCREEN ═══ -->
+<div id="login-screen" class="flex items-center justify-center min-h-screen bg-dark-900">
+    <div class="bg-dark-800 border border-dark-600 rounded-xl p-8 w-full max-w-md glow relative overflow-hidden">
+        <div class="scan-line absolute inset-0 h-px top-0"></div>
+        <div class="text-center mb-8">
+            <div class="text-4xl mb-2">🛡️</div>
+            <h1 class="text-3xl font-bold text-accent-400 font-mono">PenKimi</h1>
+            <p class="text-gray-500 mt-1 text-sm">Pentest Orchestration Engine v2.0</p>
+        </div>
+        <form id="login-form" class="space-y-4">
+            <div>
+                <label class="block text-xs text-gray-500 uppercase tracking-wider mb-1.5">Username</label>
+                <input type="text" id="login-user" value="admin"
+                    class="w-full bg-dark-900 border border-dark-600 rounded-lg px-4 py-2.5 text-white terminal text-sm focus:border-accent-400 focus:outline-none focus:ring-1 focus:ring-accent-400/30 transition">
+            </div>
+            <div>
+                <label class="block text-xs text-gray-500 uppercase tracking-wider mb-1.5">Password</label>
+                <input type="password" id="login-pass" value="admin"
+                    class="w-full bg-dark-900 border border-dark-600 rounded-lg px-4 py-2.5 text-white terminal text-sm focus:border-accent-400 focus:outline-none focus:ring-1 focus:ring-accent-400/30 transition">
+            </div>
+            <div id="login-error" class="text-danger-400 text-sm terminal hidden bg-red-900/20 rounded-lg p-2.5"></div>
+            <button type="submit"
+                class="w-full bg-accent-500 hover:bg-accent-600 text-dark-900 font-semibold rounded-lg py-2.5 transition flex items-center justify-center gap-2">
+                <span id="login-btn-text">▶ Sign In</span>
+                <span id="login-spinner" class="hidden"><svg class="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg></span>
+            </button>
+            <div class="text-center">
+                <button type="button" id="skip-auth" class="text-gray-600 text-xs hover:text-gray-400 transition">Skip auth (dev mode)</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ═══ MAIN DASHBOARD ═══ -->
+<div id="dashboard" class="hidden flex flex-col h-screen bg-dark-900">
+
+    <!-- ─── Top Bar ─── -->
+    <header class="bg-dark-800 border-b border-dark-600 px-5 py-2.5 flex items-center justify-between shrink-0 z-50">
+        <div class="flex items-center gap-4">
+            <span class="text-lg font-bold text-accent-400 font-mono tracking-wide">PenKimi</span>
+            <span class="text-[10px] text-gray-600 bg-dark-700 px-2 py-0.5 rounded font-mono">v2.0</span>
+            <div id="connection-status" class="flex items-center gap-1.5">
+                <div class="w-2 h-2 rounded-full bg-success-400 pulse-dot"></div>
+                <span class="text-xs text-gray-500">Connected</span>
+            </div>
+            <div id="mcp-bar" class="flex items-center gap-2 ml-3 text-[10px] text-gray-500">
+                <span class="flex items-center gap-1"><span id="mcp-opencode-dot" class="w-1.5 h-1.5 rounded-full bg-gray-600"></span>OpenCode</span>
+                <span class="flex items-center gap-1"><span id="mcp-hermes-dot" class="w-1.5 h-1.5 rounded-full bg-gray-600"></span>Hermes</span>
+            </div>
+        </div>
+        <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2 bg-dark-700 rounded-lg px-3 py-1.5">
+                <span class="text-[10px] text-gray-500 uppercase tracking-wider">Model</span>
+                <select id="model-select" class="bg-transparent text-xs text-white focus:outline-none cursor-pointer font-mono">
+                    <option value="">Detecting...</option>
+                </select>
+            </div>
+            <span id="user-info" class="text-xs text-gray-500"></span>
+            <button id="logout-btn" class="text-gray-600 hover:text-gray-300 text-xs transition">Logout</button>
+        </div>
+    </header>
+
+    <!-- ─── 3-Column Layout ─── -->
+    <div class="flex flex-1 overflow-hidden">
+
+        <!-- ═══ LEFT PANEL: Agent Configuration ═══ -->
+        <aside class="w-80 bg-dark-800 border-r border-dark-600 flex flex-col shrink-0 overflow-hidden">
+            <div class="px-4 py-3 border-b border-dark-600 flex items-center justify-between shrink-0">
+                <h2 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Agent Configuration</h2>
+                <span id="agent-count" class="text-[10px] text-gray-600 font-mono">10 agents</span>
+            </div>
+            <div id="agent-list" class="flex-1 overflow-y-auto p-3 space-y-2">
+                <!-- Populated by JS -->
+            </div>
+            <div class="px-4 py-2.5 border-t border-dark-600 shrink-0">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-[10px] text-gray-500 uppercase tracking-wider">MCP Providers</span>
+                </div>
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="flex items-center gap-1.5 text-gray-400"><span id="mcp-opencode-status" class="w-1.5 h-1.5 rounded-full bg-gray-600"></span>OpenCode</span>
+                        <div class="flex items-center gap-2">
+                            <span id="mcp-opencode-models" class="text-gray-600 font-mono text-[10px]">0</span>
+                            <div class="toggle-track off" data-mcp="opencode" onclick="toggleMCP(this)"><div class="toggle-thumb"></div></div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="flex items-center gap-1.5 text-gray-400"><span id="mcp-hermes-status" class="w-1.5 h-1.5 rounded-full bg-gray-600"></span>Hermes</span>
+                        <div class="flex items-center gap-2">
+                            <span id="mcp-hermes-models" class="text-gray-600 font-mono text-[10px]">0</span>
+                            <div class="toggle-track off" data-mcp="hermes" onclick="toggleMCP(this)"><div class="toggle-thumb"></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ═══ CENTER PANEL: Workspace ═══ -->
+        <main class="flex-1 flex flex-col overflow-hidden bg-dark-900">
+
+            <!-- ─── Target + Workflow ─── -->
+            <div class="p-4 border-b border-dark-600 shrink-0">
+                <div class="flex items-center gap-3">
+                    <div class="flex-1 relative">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-600 text-sm">🎯</span>
+                        <input type="text" id="scan-target" placeholder="Target — https://example.com or 10.10.10.0/24"
+                            class="w-full bg-dark-800 border border-dark-600 rounded-lg pl-8 pr-3 py-2 text-white terminal text-sm focus:border-accent-400 focus:outline-none focus:ring-1 focus:ring-accent-400/30 transition">
+                    </div>
+                    <select id="scan-workflow"
+                        class="bg-dark-800 border border-dark-600 rounded-lg px-3 py-2 text-sm text-white focus:border-accent-400 focus:outline-none cursor-pointer">
+                        <option value="autorecon">AutoRecon</option>
+                        <option value="attack-chains">Attack Chains</option>
+                        <option value="deep">Deep Scan</option>
+                    </select>
+                    <button id="start-scan-btn" onclick="startScan()"
+                        class="bg-accent-500 hover:bg-accent-600 disabled:opacity-40 disabled:cursor-not-allowed text-dark-900 font-semibold rounded-lg px-5 py-2 text-sm transition flex items-center gap-2 whitespace-nowrap">
+                        <span>▶</span> <span id="start-btn-text">Start Scan</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ─── Workspace Content ─── -->
+            <div class="flex-1 flex overflow-hidden">
+                <!-- Execution Timeline -->
+                <div class="flex-1 flex flex-col overflow-hidden">
+                    <!-- Progress bar -->
+                    <div id="progress-section" class="hidden px-4 pt-3 pb-1">
+                        <div class="flex items-center justify-between mb-1">
+                            <span id="progress-label" class="text-[10px] text-gray-500 uppercase tracking-wider">Workflow Progress</span>
+                            <span id="progress-pct" class="text-[10px] text-accent-400 font-mono">0%</span>
+                        </div>
+                        <div class="w-full bg-dark-800 rounded-full h-1.5 overflow-hidden">
+                            <div id="progress-bar" class="bg-accent-400 h-full rounded-full transition-all duration-500 ease-out" style="width:0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Timeline header -->
+                    <div class="px-4 py-2.5 flex items-center justify-between border-b border-dark-700 shrink-0">
+                        <h2 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Execution Timeline</h2>
+                        <span id="session-badge" class="hidden text-[10px] text-gray-600 font-mono"></span>
+                    </div>
+
+                    <div id="execution-timeline" class="flex-1 overflow-y-auto p-3 space-y-2">
+                        <div class="flex flex-col items-center justify-center h-full text-gray-600">
+                            <span class="text-3xl mb-2 opacity-30">⚡</span>
+                            <span class="text-xs">Enter a target and click Start Scan</span>
+                        </div>
+                    </div>
+
+                    <!-- Sessions list -->
+                    <div class="border-t border-dark-700 shrink-0">
+                        <div class="px-4 py-2 flex items-center justify-between cursor-pointer hover:bg-dark-800/50" onclick="toggleSessions()">
+                            <h2 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Session History</h2>
+                            <span class="text-gray-600 text-xs">
+                                <span id="sessions-count">0</span>
+                                <span id="sessions-arrow" class="ml-1 inline-block transition-transform">▼</span>
+                            </span>
+                        </div>
+                        <div id="sessions-panel" class="max-h-48 overflow-y-auto hidden border-t border-dark-700">
+                            <div id="sessions-list" class="p-2 space-y-1"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- ═══ RIGHT PANEL: Live Terminal ═══ -->
+        <aside class="w-[32rem] bg-dark-850 border-l border-dark-600 flex flex-col shrink-0 overflow-hidden" style="background:#0d0d16;">
+            <div class="px-4 py-2.5 border-b border-dark-600 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-semibold text-green-400 uppercase tracking-wider">Terminal</span>
+                    <span id="terminal-agent-name" class="text-[10px] text-gray-600 font-mono hidden"></span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span id="terminal-tool-name" class="text-[10px] text-accent-400 font-mono hidden"></span>
+                    <span id="terminal-duration" class="text-[10px] text-gray-600 font-mono hidden"></span>
+                    <span id="terminal-findings" class="text-[10px] text-warn-400 font-mono hidden"></span>
+                    <button onclick="clearTerminal()" class="text-gray-600 hover:text-gray-400 text-[10px] transition">Clear</button>
+                </div>
+            </div>
+            <div class="flex-1 overflow-hidden flex flex-col">
+                <div id="terminal-header" class="hidden px-4 py-2 bg-dark-900/50 border-b border-dark-700">
+                    <div class="flex items-center gap-2 text-xs">
+                        <span id="term-cmd-prefix" class="text-green-400 font-mono">$</span>
+                        <span id="term-cmd-line" class="text-gray-300 font-mono"></span>
+                    </div>
+                </div>
+                <div id="terminal-output" class="flex-1 overflow-y-auto p-0 terminal text-sm">
+                    <div class="flex flex-col items-center justify-center h-full text-gray-700">
+                        <span class="text-2xl mb-2 opacity-20">⌨️</span>
+                        <span class="text-xs">Tool output appears here</span>
+                    </div>
+                </div>
+                <div id="terminal-exit" class="hidden px-4 py-1.5 border-t border-dark-700 bg-dark-900/50 text-[10px] font-mono"></div>
+            </div>
+        </aside>
+    </div>
+</div>
+</div>
+
+<script>
+const API = window.location.origin;
+const WS_BASE = `ws://${window.location.host}`;
+let token = localStorage.getItem('penkimi_token') || '';
+let refreshToken = localStorage.getItem('penkimi_refresh') || '';
+let userInfo = null;
+let currentSession = null;
+let ws = null;
+let sessions = [];
+let models = [];
+let agents = [];
+let terminalOutput = [];
+let execCards = {};
+
+// ─── Agent Definitions ─────────────────────────────────────────────
+const AGENT_DEFS = [
+    { id:'browser',  name:'Browser Agent',  icon:'🌐', tool:'playwright' },
+    { id:'api',      name:'API Agent',      icon:'🔌', tool:'httpx' },
+    { id:'code',     name:'Code Agent',     icon:'📄', tool:'semgrep' },
+    { id:'proxy',    name:'Proxy Agent',    icon:'🔄', tool:'mitmproxy' },
+    { id:'reporter', name:'Reporter Agent', icon:'📋', tool:'report' },
+    { id:'recon',    name:'Recon Agent',    icon:'🔍', tool:'nmap' },
+    { id:'exploit',  name:'Exploit Agent',  icon:'💥', tool:'sqlmap' },
+    { id:'httpx',    name:'httpx',          icon:'🌐', tool:'httpx' },
+    { id:'katana',   name:'katana',         icon:'🐱', tool:'katana' },
+    { id:'nuclei',   name:'nuclei',         icon:'☢️', tool:'nuclei' },
+];
+
+const PROVIDERS = ['Ollama', 'Hermes', 'OpenCode', 'OpenRouter'];
+
+// ─── Auth ──────────────────────────────────────────────────────────
+document.getElementById('login-form').addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    const user = document.getElementById('login-user').value;
+    const pass = document.getElementById('login-pass').value;
+    const btnText = document.getElementById('login-btn-text');
+    const spinner = document.getElementById('login-spinner');
+    btnText.textContent = 'Signing in...';
+    spinner.classList.remove('hidden');
+    try {
+        const res = await fetch(API + '/auth/login', {
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({username:user, password:pass}),
+        });
+        if (res.ok) {
+            const data = await res.json();
+            token = data.access_token || '';
+            refreshToken = data.refresh_token || '';
+            userInfo = data.user || null;
+            localStorage.setItem('penkimi_token', token);
+            if (refreshToken) localStorage.setItem('penkimi_refresh', refreshToken);
+            showDashboard();
+        } else {
+            showLoginError('Invalid credentials');
+            btnText.textContent = '▶ Sign In';
+            spinner.classList.add('hidden');
+        }
+    } catch(err) {
+        showLoginError('Auth endpoint unavailable — using dev mode');
+        showDashboard();
+        btnText.textContent = '▶ Sign In';
+        spinner.classList.add('hidden');
+    }
+});
+
+document.getElementById('skip-auth').addEventListener('click', ()=>{
+    token = ''; showDashboard();
+});
+
+document.getElementById('logout-btn').addEventListener('click', ()=>{
+    token = ''; refreshToken = '';
+    localStorage.removeItem('penkimi_token');
+    localStorage.removeItem('penkimi_refresh');
+    if (ws) { ws.close(); ws = null; }
+    document.getElementById('login-screen').classList.remove('hidden');
+    document.getElementById('dashboard').classList.add('hidden');
+    document.getElementById('user-info').textContent = '';
+});
+
+function showLoginError(msg) {
+    const el = document.getElementById('login-error');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    el.style.display = 'block';
+}
+
+function showDashboard() {
+    document.getElementById('login-screen').classList.add('hidden');
+    document.getElementById('dashboard').classList.remove('hidden');
+    if (userInfo) document.getElementById('user-info').textContent = userInfo.username + ' (operator)';
+    initAgents();
+    loadHealth();
+    loadSessions();
+    loadModels();
+}
+
+// ─── API Helper ────────────────────────────────────────────────────
+async function api(method, path, body) {
+    const opts = { method, headers:{'Content-Type':'application/json'} };
+    if (token) opts.headers['Authorization'] = 'Bearer ' + token;
+    if (body) opts.body = JSON.stringify(body);
+    const res = await fetch(API + path, opts);
+    if (res.status === 401 && refreshToken) {
+        try {
+            const refreshRes = await fetch(API + '/auth/refresh', {
+                method:'POST',
+                headers:{'Content-Type':'application/json'},
+                body: JSON.stringify({refresh_token: refreshToken}),
+            });
+            if (refreshRes.ok) {
+                const refreshData = await refreshRes.json();
+                token = refreshData.access_token;
+                localStorage.setItem('penkimi_token', token);
+                opts.headers['Authorization'] = 'Bearer ' + token;
+                const retry = await fetch(API + path, opts);
+                return retry.json();
+            }
+        } catch(e) {}
+    }
+    return res.json();
+}
+
+// ─── Init Agents ───────────────────────────────────────────────────
+function initAgents() {
+    agents = AGENT_DEFS.map(a => ({
+        ...a,
+        enabled: true,
+        provider: 'Ollama',
+        model: '',
+        status: 'idle',
+    }));
+    renderAgents();
+}
+
+function renderAgents() {
+    const container = document.getElementById('agent-list');
+    container.innerHTML = agents.map((a, i) => `
+        <div class="agent-card fade-in" data-agent="${a.id}" onclick="selectAgent('${a.id}')">
+            <div class="flex items-center justify-between mb-1.5">
+                <div class="flex items-center gap-2">
+                    <span class="text-base">${a.icon}</span>
+                    <span class="text-xs text-white font-medium">${a.name}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="status-dot status-${a.status}"></span>
+                    <div class="toggle-track ${a.enabled?'on':'off'}" onclick="event.stopPropagation();toggleAgent(${i})">
+                        <div class="toggle-thumb"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5 mt-1">
+                <select class="flex-1 bg-dark-900 border border-dark-700 rounded text-[10px] text-gray-300 px-1.5 py-1 focus:outline-none focus:border-accent-400/50 font-mono"
+                    onchange="updateAgentModel(${i},this.value)" onclick="event.stopPropagation()">
+                    <option value="">auto</option>
+                    ${models.map(m => `<option value="${m}" ${a.model===m?'selected':''}>${m}</option>`).join('')}
+                </select>
+                <select class="bg-dark-900 border border-dark-700 rounded text-[10px] text-gray-300 px-1.5 py-1 focus:outline-none focus:border-accent-400/50"
+                    onchange="updateAgentProvider(${i},this.value)" onclick="event.stopPropagation()">
+                    ${PROVIDERS.map(p => `<option value="${p}" ${a.provider===p?'selected':''}>${p}</option>`).join('')}
+                </select>
+            </div>
+        </div>
+    `).join('');
+    document.getElementById('agent-count').textContent = agents.filter(a=>a.enabled).length + '/' + agents.length + ' active';
+}
+
+function toggleAgent(idx) {
+    agents[idx].enabled = !agents[idx].enabled;
+    renderAgents();
+}
+
+function updateAgentModel(idx, val) {
+    agents[idx].model = val;
+}
+
+function updateAgentProvider(idx, val) {
+    agents[idx].provider = val;
+}
+
+function selectAgent(id) {
+    document.querySelectorAll('.agent-card').forEach(c => c.classList.remove('active'));
+    const card = document.querySelector(`.agent-card[data-agent="${id}"]`);
+    if (card) card.classList.add('active');
+}
+
+// ─── MCP Toggle ────────────────────────────────────────────────────
+function toggleMCP(el) {
+    el.classList.toggle('on');
+    el.classList.toggle('off');
+}
+
+// ─── Health ────────────────────────────────────────────────────────
+async function loadHealth() {
+    try {
+        const data = await api('GET', '/health');
+        document.getElementById('connection-status').innerHTML =
+            data.status === 'ok'
+                ? '<div class="w-2 h-2 rounded-full bg-success-400 pulse-dot"></div><span class="text-xs text-gray-500">Connected</span>'
+                : '<div class="w-2 h-2 rounded-full bg-danger-400"></div><span class="text-xs text-danger-400">Disconnected</span>';
+        if (data.sessions !== undefined) document.getElementById('sessions-count').textContent = data.sessions;
+        // MCP status simulation from health provider data
+        const providerOk = data.provider_status === 'available';
+        updateMCPDot('opencode', providerOk && data.provider === 'opencode');
+        updateMCPDot('hermes', providerOk && data.provider === 'hermes');
+    } catch(err) {
+        document.getElementById('connection-status').innerHTML =
+            '<div class="w-2 h-2 rounded-full bg-danger-400"></div><span class="text-xs text-danger-400">Disconnected</span>';
+    }
+}
+
+function updateMCPDot(name, ok) {
+    const dot = document.getElementById(`mcp-${name}-dot`);
+    const status = document.getElementById(`mcp-${name}-status`);
+    if (!dot || !status) return;
+    dot.className = `w-1.5 h-1.5 rounded-full ${ok ? 'bg-success-400' : 'bg-gray-600'}`;
+    status.className = `w-1.5 h-1.5 rounded-full ${ok ? 'bg-success-400' : 'bg-gray-600'}`;
+}
+
+// ─── Models ────────────────────────────────────────────────────────
+async function loadModels() {
+    try {
+        const data = await api('GET', '/models');
+        models = data.models || [];
+        const sel = document.getElementById('model-select');
+        if (models.length) {
+            sel.innerHTML = models.map(m => `<option value="${m}">${m}</option>`).join('');
+        } else {
+            sel.innerHTML = '<option value="">No models</option>';
+        }
+        // Update MCP model counts
+        document.getElementById('mcp-opencode-models').textContent = models.filter(m=>m.includes('codex')||m.includes('opencode')).length;
+        document.getElementById('mcp-hermes-models').textContent = models.filter(m=>m.includes('hermes')||m.includes('nous')).length;
+        renderAgents();
+    } catch(e) {
+        console.warn('loadModels failed:', e);
+    }
+}
+
+// ─── Sessions ──────────────────────────────────────────────────────
+let sessionsOpen = false;
+function toggleSessions() {
+    sessionsOpen = !sessionsOpen;
+    document.getElementById('sessions-panel').classList.toggle('hidden');
+    document.getElementById('sessions-arrow').style.transform = sessionsOpen ? 'rotate(180deg)' : '';
+}
+
+async function loadSessions() {
+    try {
+        const data = await api('GET', '/sessions');
+        sessions = data.sessions || [];
+        renderSessions();
+    } catch(err) {
+        console.warn('loadSessions failed:', err);
+    }
+}
+
+function renderSessions() {
+    document.getElementById('sessions-count').textContent = sessions.length;
+    const el = document.getElementById('sessions-list');
+    if (!sessions.length) {
+        el.innerHTML = '<div class="text-xs text-gray-600 text-center py-4">No past sessions</div>';
+        return;
+    }
+    el.innerHTML = sessions.slice(0, 20).map(s => {
+        const sc = { running:'text-accent-400', completed:'text-success-400', failed:'text-danger-400', paused:'text-warn-400' };
+        const bc = { running:'border-accent-400/30', completed:'border-success-400/30', failed:'border-danger-400/30', paused:'border-warn-400/30' };
+        return `<div class="flex items-center justify-between px-3 py-2 rounded-lg bg-dark-900/50 border border-dark-700 cursor-pointer hover:bg-dark-700/50 transition-all text-xs"
+                onclick="viewSession('${s.session_id}')">
+            <div class="flex items-center gap-2">
+                <span class="font-mono text-gray-300">${s.session_id?.slice(0,12)||'?'}</span>
+                <span class="text-gray-600">${s.target||'?'}</span>
+            </div>
+            <span class="text-[10px] font-mono ${sc[s.status]||'text-gray-500'} border ${bc[s.status]||'border-gray-700'} px-1.5 py-0.5 rounded">${s.status||'new'}</span>
+        </div>`;
+    }).join('');
+}
+
+function viewSession(sid) {
+    currentSession = sid;
+    const badge = document.getElementById('session-badge');
+    badge.textContent = 'Session: ' + sid.slice(0,12);
+    badge.classList.remove('hidden');
+    connectWS(sid);
+    addExecCard({ agent:'Session', status:'running', tool:'Loading session...' });
+}
+
+// ─── Scan ──────────────────────────────────────────────────────────
+async function startScan() {
+    const target = document.getElementById('scan-target').value.trim();
+    if (!target) { shakeEl(document.getElementById('scan-target')); return; }
+    const workflow = document.getElementById('scan-workflow').value;
+    const btn = document.getElementById('start-scan-btn');
+    const btnText = document.getElementById('start-btn-text');
+    btn.disabled = true;
+    btnText.textContent = 'Starting...';
+    document.getElementById('progress-section').classList.remove('hidden');
+    updateProgress(5, 'Initializing scan...');
+    try {
+        const data = await api('POST', '/scan', {
+            target,
+            workflow,
+            enable_exploitation: false,
+        });
+        if (data.session_id) {
+            currentSession = data.session_id;
+            const badge = document.getElementById('session-badge');
+            badge.textContent = 'Session: ' + data.session_id.slice(0,12);
+            badge.classList.remove('hidden');
+            clearTimeline();
+            addExecCard({ agent:'System', status:'running', tool:'Initializing pipeline...' });
+            updateProgress(15, 'Pipeline started');
+            connectWS(data.session_id);
+        }
+    } catch(err) {
+        addExecCard({ agent:'System', status:'failed', tool:'Scan failed: ' + err.message });
+        updateProgress(0, 'Failed');
+    }
+    btn.disabled = false;
+    btnText.textContent = '▶ Start Scan';
+}
+
+function shakeEl(el) {
+    el.style.borderColor = '#ff5252';
+    el.style.animation = 'none';
+    el.offsetHeight;
+    el.style.animation = 'shake 0.3s ease';
+    setTimeout(() => el.style.borderColor = '', 1000);
+}
+
+function updateProgress(pct, label) {
+    document.getElementById('progress-bar').style.width = Math.min(pct,100) + '%';
+    document.getElementById('progress-pct').textContent = Math.round(pct) + '%';
+    if (label) document.getElementById('progress-label').textContent = label;
+}
+
+// ─── Execution Timeline ────────────────────────────────────────────
+function clearTimeline() {
+    document.getElementById('execution-timeline').innerHTML = '';
+    execCards = {};
+}
+
+function addExecCard(card) {
+    const key = card.agent + '-' + (card.tool || '') + '-' + Date.now();
+    const id = 'exec-' + key.replace(/[^a-zA-Z0-9]/g,'-').slice(0,40);
+    execCards[id] = { ...card, id, findings: 0, startTime: Date.now() };
+    renderTimeline();
+    return id;
+}
+
+function updateExecCard(id, updates) {
+    if (!execCards[id]) return;
+    Object.assign(execCards[id], updates);
+    renderTimeline();
+}
+
+function renderTimeline() {
+    const container = document.getElementById('execution-timeline');
+    const cards = Object.values(execCards);
+    if (!cards.length) {
+        container.innerHTML = '<div class="flex flex-col items-center justify-center h-full text-gray-600"><span class="text-3xl mb-2 opacity-30">⚡</span><span class="text-xs">Enter a target and click Start Scan</span></div>';
+        return;
+    }
+    container.innerHTML = cards.map(c => {
+        const statusClass = c.status || 'queued';
+        const animIcon = statusClass === 'running' ? '<span class="inline-block animate-pulse">▶</span>' : '●';
+        const duration = c.startTime ? Math.floor((Date.now() - c.startTime) / 1000) + 's' : '—';
+        return `<div class="exec-card ${statusClass} rounded-lg px-3 py-2 bg-dark-800/50 cursor-pointer transition-all"
+                onclick="showTerminalForAgent('${c.id}')" data-exec-id="${c.id}">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs ${statusClass==='running'?'text-accent-400':statusClass==='done'?'text-success-400':statusClass==='failed'?'text-danger-400':'text-gray-400'}">${animIcon}</span>
+                    <span class="text-xs text-white font-medium">${c.agent}</span>
+                </div>
+                <div class="flex items-center gap-3 text-[10px]">
+                    ${c.findings ? `<span class="text-warn-400 font-mono">${c.findings} findings</span>` : ''}
+                    <span class="text-gray-600 font-mono">${duration}</span>
+                    <span class="text-gray-500">${c.tool || ''}</span>
+                    <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-dark-700 text-${statusClass==='running'?'accent-400':statusClass==='done'?'success-400':statusClass==='failed'?'danger-400':'gray-500'}">${statusClass}</span>
+                </div>
+            </div>
+        </div>`;
+    }).join('');
+    // Update duration counter for running cards
+    Object.values(execCards).filter(c => c.status === 'running').forEach(c => {
+        if (c._timer) clearInterval(c._timer);
+        c._timer = setInterval(() => { renderTimeline(); }, 2000);
+    });
+    Object.values(execCards).filter(c => c.status !== 'running').forEach(c => {
+        if (c._timer) { clearInterval(c._timer); c._timer = null; }
+    });
+}
+
+// ─── Terminal ──────────────────────────────────────────────────────
+let currentTerminalId = null;
+let terminalTimer = null;
+
+function showTerminalForAgent(id) {
+    currentTerminalId = id;
+    const card = execCards[id];
+    if (!card) return;
+    document.getElementById('terminal-header').classList.remove('hidden');
+    document.getElementById('terminal-agent-name').textContent = card.agent;
+    document.getElementById('terminal-agent-name').classList.remove('hidden');
+    document.getElementById('terminal-tool-name').textContent = card.tool || '';
+    document.getElementById('terminal-tool-name').classList.remove('hidden');
+    document.getElementById('term-cmd-line').textContent = card.tool ? `$ ${card.tool} ${card.args || ''}` : '$ waiting...';
+    if (terminalTimer) clearInterval(terminalTimer);
+    if (card.status === 'running') {
+        terminalTimer = setInterval(() => {
+            const dur = card.startTime ? Math.floor((Date.now() - card.startTime)/1000) + 's' : '0s';
+            document.getElementById('terminal-duration').textContent = dur;
+            document.getElementById('terminal-duration').classList.remove('hidden');
+        }, 1000);
+    }
+    if (card.findings) {
+        document.getElementById('terminal-findings').textContent = card.findings + ' findings';
+        document.getElementById('terminal-findings').classList.remove('hidden');
+    } else {
+        document.getElementById('terminal-findings').classList.add('hidden');
+    }
+    if (card._output) {
+        renderTerminalOutput(card._output, card._exitCode);
+    } else {
+        document.getElementById('terminal-output').innerHTML =
+            '<div class="flex flex-col items-center justify-center h-full text-gray-700"><span class="text-2xl mb-2 opacity-20">⌨️</span><span class="text-xs">Waiting for output...</span></div>';
+        document.getElementById('terminal-exit').classList.add('hidden');
+    }
+}
+
+function appendTerminalLine(text, cls='text-gray-300') {
+    if (!currentTerminalId) return;
+    const card = execCards[currentTerminalId];
+    if (!card) return;
+    if (!card._output) card._output = [];
+    card._output.push({ text, cls });
+    renderTerminalOutput(card._output, card._exitCode);
+}
+
+function renderTerminalOutput(lines, exitCode) {
+    const container = document.getElementById('terminal-output');
+    if (!lines || !lines.length) {
+        container.innerHTML = '<div class="flex flex-col items-center justify-center h-full text-gray-700"><span class="text-2xl mb-2 opacity-20">⌨️</span><span class="text-xs">No output</span></div>';
+        return;
+    }
+    container.innerHTML = lines.map(l => {
+        const cls = l.cls || 'text-gray-300';
+        return `<div class="terminal-line ${cls}">${escapeHtml(l.text)}</div>`;
+    }).join('');
+    container.scrollTop = container.scrollHeight;
+    if (exitCode !== undefined && exitCode !== null) {
+        const exitEl = document.getElementById('terminal-exit');
+        exitEl.className = `px-4 py-1.5 border-t border-dark-700 bg-dark-900/50 text-[10px] font-mono ${exitCode === 0 ? 'text-success-400' : 'text-danger-400'}`;
+        exitEl.textContent = `❯ Process exited with code ${exitCode}`;
+        exitEl.classList.remove('hidden');
+    } else {
+        document.getElementById('terminal-exit').classList.add('hidden');
+    }
+}
+
+function clearTerminal() {
+    if (currentTerminalId && execCards[currentTerminalId]) {
+        execCards[currentTerminalId]._output = [];
+        execCards[currentTerminalId]._exitCode = null;
+    }
+    document.getElementById('terminal-output').innerHTML =
+        '<div class="flex flex-col items-center justify-center h-full text-gray-700"><span class="text-2xl mb-2 opacity-20">⌨️</span><span class="text-xs">Tool output appears here</span></div>';
+    document.getElementById('terminal-exit').classList.add('hidden');
+    document.getElementById('terminal-header').classList.add('hidden');
+    document.getElementById('terminal-agent-name').classList.add('hidden');
+    document.getElementById('terminal-tool-name').classList.add('hidden');
+    document.getElementById('terminal-duration').classList.add('hidden');
+    document.getElementById('terminal-findings').classList.add('hidden');
+    if (terminalTimer) { clearInterval(terminalTimer); terminalTimer = null; }
+}
+
+function escapeHtml(str) {
+    if (!str) return '';
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
+}
+
+// ─── WebSocket ─────────────────────────────────────────────────────
+function connectWS(sessionId) {
+    if (ws) { ws.close(); ws = null; }
+    const wsUrl = `${WS_BASE}/ws/${sessionId}?token=${token}`;
+    ws = new WebSocket(wsUrl);
+    ws.onopen = () => {
+        appendTerminalLine('[WS connected]', 'text-accent-400/70');
+    };
+    ws.onmessage = (e) => {
+        try {
+            const msg = JSON.parse(e.data);
+            handleWSMessage(msg);
+        } catch(err) {
+            console.warn('WS parse error:', err);
+        }
+    };
+    ws.onclose = () => {
+        appendTerminalLine('[WS disconnected]', 'text-gray-600/70');
+    };
+    ws.onerror = () => {
+        appendTerminalLine('[WS error]', 'text-danger-400/70');
+    };
+}
+
+function handleWSMessage(msg) {
+    const event = msg.event || msg.event_type || '';
+    const data = msg.data || {};
+
+    // Parse ANSI-colored text into colored spans
+    function colorize(text) {
+        if (!text) return '';
+        // Handle common ANSI codes
+        return text
+            .replace(/\x1b\[31m/g, '<span class="text-danger-400">')
+            .replace(/\x1b\[32m/g, '<span class="text-success-400">')
+            .replace(/\x1b\[33m/g, '<span class="text-warn-400">')
+            .replace(/\x1b\[34m/g, '<span class="text-accent-400">')
+            .replace(/\x1b\[35m/g, '<span class="text-purple-400">')
+            .replace(/\x1b\[36m/g, '<span class="text-cyan-400">')
+            .replace(/\x1b\[1m/g, '<span class="font-bold">')
+            .replace(/\x1b\[0m/g, '</span>')
+            .replace(/\x1b\[2J\x1b\[H/g, '')
+            .replace(/\x1b\[K/g, '')
+            .replace(/\x1b\[\d+(?:;\d+)*m/g, '');
+    }
+
+    if (event === 'connection:ack' || event === 'connection_ack') {
+        appendTerminalLine(`[Session ${sessionId} connected]`, 'text-accent-400/70');
+        if (data?.status) {
+            addExecCard({ agent:'Session', status:data.status, tool:'Connected', startTime:Date.now() });
+        }
+    }
+    else if (event === 'scan:event' || event === 'scan:started') {
+        const target = data?.target || data?.phase || '?';
+        addExecCard({ agent:'Pipeline', status:'running', tool:'Scan: ' + target, startTime:Date.now() });
+        appendTerminalLine(`[Scan started] Target: ${data?.target || ''}`, 'text-accent-400');
+        updateProgress(20, 'Scan started');
+    }
+    else if (event === 'tool:output' || event === 'TOOL_OUTPUT') {
+        const output = data?.output || data?.line || '';
+        const stream = data?.stream || 'stdout';
+        const cls = stream === 'stderr' ? 'text-danger-400' :
+                    stream === 'findings' ? 'text-warn-400' :
+                    stream === 'system' ? 'text-cyan-400' :
+                    'text-gray-300';
+        if (output) {
+            // Split multi-line and colorize
+            output.split('\n').filter(l=>l).forEach(line => {
+                appendTerminalLine(line, cls);
+            });
+        }
+    }
+    else if (event === 'tool:start') {
+        const toolName = data?.tool || data?.step || 'tool';
+        const args = data?.args || '';
+        const id = addExecCard({ agent:toolName, status:'running', tool:toolName + ' ' + (Array.isArray(args)?args.join(' '):args), startTime:Date.now() });
+        document.getElementById('term-cmd-line').textContent = `$ ${toolName} ${Array.isArray(args)?args.join(' '):args}`;
+        document.getElementById('terminal-header').classList.remove('hidden');
+        appendTerminalLine(`[Running] ${toolName} ${Array.isArray(args)?args.join(' '):args}`, 'text-accent-400');
+        updateProgress(35, 'Running: ' + toolName);
+    }
+    else if (event === 'tool:complete') {
+        const toolName = data?.tool || data?.step || 'tool';
+        const duration = data?.duration ? data.duration.toFixed(1) + 's' : '?';
+        const exitCode = data?.exit_code !== undefined ? data.exit_code : 0;
+        // Find and update the running card for this tool
+        Object.keys(execCards).forEach(k => {
+            if (execCards[k].tool?.startsWith(toolName) && execCards[k].status === 'running') {
+                execCards[k].status = exitCode === 0 ? 'done' : 'failed';
+                execCards[k]._exitCode = exitCode;
+                updateExecCard(k, { status: exitCode === 0 ? 'done' : 'failed', _exitCode: exitCode });
+            }
+        });
+        appendTerminalLine(`[Done] ${toolName} (${duration}, exit: ${exitCode})`, exitCode===0?'text-success-400':'text-danger-400');
+        renderTerminalOutput(execCards[Object.keys(execCards).find(k=>execCards[k].tool?.startsWith(toolName))]?._output || [], exitCode);
+        updateProgress(60, 'Completed: ' + toolName);
+    }
+    else if (event === 'scan:complete') {
+        addExecCard({ agent:'Pipeline', status:'done', tool:'Scan complete', startTime:Date.now() });
+        appendTerminalLine('══════ SCAN COMPLETE ══════', 'text-success-400 font-bold');
+        updateProgress(100, 'Scan complete');
+        loadSessions();
+        loadHealth();
+    }
+    else if (event === 'scan:error' || event === 'error') {
+        const err = data?.error || data?.message || 'Unknown error';
+        addExecCard({ agent:'Error', status:'failed', tool:err, startTime:Date.now() });
+        appendTerminalLine(`[ERROR] ${err}`, 'text-danger-400 font-bold');
+        updateProgress(0, 'Error: ' + err.slice(0,40));
+    }
+    else if (event === 'finding') {
+        const title = data?.title || 'Finding';
+        const severity = data?.severity || 'info';
+        appendTerminalLine(`[${severity.toUpperCase()}] ${title}`, severity==='critical'||severity==='high'?'text-danger-400':'text-warn-400');
+        // Increment findings counter on running cards
+        Object.keys(execCards).filter(k => execCards[k].status === 'running').forEach(k => {
+            execCards[k].findings = (execCards[k].findings || 0) + 1;
+        });
+        renderTimeline();
+    }
+    else if (event === 'log') {
+        const level = data?.level || 'info';
+        const message = data?.message || '';
+        const cls = level === 'error' ? 'text-danger-400' : level === 'warn' ? 'text-warn-400' : 'text-cyan-400';
+        appendTerminalLine(`[${level}] ${message}`, cls);
+    }
+    else if (event === 'agent:state') {
+        const agentName = data?.agent || data?.name || 'Agent';
+        const state = data?.state || data?.status || 'running';
+        const execId = addExecCard({ agent:agentName, status:state === 'completed' ? 'done' : state === 'failed' ? 'failed' : 'running', tool:agentName + ' execution', startTime:Date.now() });
+        appendTerminalLine(`[Agent] ${agentName}: ${state}`, state==='completed'?'text-success-400':state==='failed'?'text-danger-400':'text-accent-400');
+        updateProgress(45 + Math.random() * 30, 'Agent: ' + agentName);
+    }
+    else if (event === 'chat:response') {
+        appendTerminalLine(`[AI] ${data?.content || data?.response || ''}`, 'text-accent-400');
+    }
+    else if (event === 'pong' || event === 'heartbeat') {
+        // ignore
+    }
+    else {
+        // Unknown event type — log raw for debugging
+        appendTerminalLine(`[${event}] ${JSON.stringify(data).slice(0,200)}`, 'text-gray-600/70');
+    }
+}
+
+// ─── Keyboard shortcut ─────────────────────────────────────────────
+document.getElementById('scan-target').addEventListener('keydown', (e)=>{
+    if (e.key === 'Enter') startScan();
+});
+
+// ─── Init ──────────────────────────────────────────────────────────
+// Add CSS animation for shake
+const styleSheet = document.createElement('style');
+styleSheet.textContent = `@keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }`;
+document.head.appendChild(styleSheet);
+
+if (token) showDashboard();
+</script>
+</body>
+</html>

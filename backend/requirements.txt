@@ -1,0 +1,51 @@
+# FelconSec AI — Backend Dependencies
+# FastAPI + Async Python stack
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+pydantic>=2.0.0,<3.0.0
+pydantic-settings>=2.0.0
+
+# Database
+sqlalchemy[asyncio]>=2.0.0,<3.0.0
+asyncpg>=0.30.0
+alembic>=1.13.0
+
+# Cache
+redis[hiredis]>=5.0.0
+
+# Queue
+aio-pika>=9.0.0
+
+# Storage
+minio>=7.2.0
+
+# Vector DB
+qdrant-client>=1.9.0
+
+# LLM / HTTP
+httpx>=0.27.0
+httpx-sse>=0.4.0
+
+# Auth
+pyjwt[crypto]>=2.8.0
+passlib[bcrypt]>=1.7.4
+python-multipart>=0.0.9
+
+# Browser
+playwright>=1.40.0
+
+# Security tools (tool wrappers reference these)
+python-nmap>=0.7.0  # for parsing XML output
+
+# Structured logging
+orjson>=3.9.0  # optional speedup
+structlog>=24.0.0
+
+# Testing
+pytest>=8.0.0
+pytest-asyncio>=0.24.0
+pytest-cov>=5.0.0
+httpx>=0.27.0  # for TestClient
+
+# Development
+ipython>=8.0.0
